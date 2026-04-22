@@ -1,0 +1,12 @@
+# Ignorar el archivo ZIP que creamos antes
+matafuegos-app.zip
+../matafuegos-app.zip
+
+# Ignorar archivos de sistema
+.DS_Store
+Thumbs.db
+
+# Ignorar carpetas de dependencias (por si acaso)
+node_modules/
+dist/
+.env
