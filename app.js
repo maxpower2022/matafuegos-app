@@ -41,16 +41,23 @@ const INITIAL_DB = {
             unidad: "Unidades",
             min_stock: 100
         }
+    },
+    machines: {
+        "M1": { id: "M1", nombre: "Tolva de Carga A1", estado: "operativo", ultima_revision: "2024-04-10" },
+        "M2": { id: "M2", nombre: "Compresor Industrial", estado: "mantenimiento", ultima_revision: "2024-03-15" },
+        "M3": { id: "M3", nombre: "Prensa Hidrostática", estado: "operativo", ultima_revision: "2024-04-20" }
     }
 };
 
 function getDB() {
-    const db = localStorage.getItem('traza_db_v2');
-    if (!db) {
+    const dbStr = localStorage.getItem('traza_db_v2');
+    if (!dbStr) {
         localStorage.setItem('traza_db_v2', JSON.stringify(INITIAL_DB));
         return INITIAL_DB;
     }
-    return JSON.parse(db);
+    const db = JSON.parse(dbStr);
+    // Migración simple: asegurar que existan todas las claves base
+    return { ...INITIAL_DB, ...db };
 }
 
 function saveDB(db) {
@@ -110,6 +117,8 @@ function render() {
             appDiv.appendChild(renderReceive());
         } else if (state.view === 'dashboard') {
             appDiv.appendChild(renderDashboard());
+        } else if (state.view === 'maintenance') {
+            appDiv.appendChild(renderMaintenance());
         }
     }
 }
@@ -134,7 +143,8 @@ function renderHeader() {
         'calidad': 'Calidad',
         'logistica': 'Logística',
         'almacen': 'Almacén',
-        'gerencia': 'Gerencia'
+        'gerencia': 'Gerencia',
+        'mantenimiento': 'Mantenimiento'
     };
     roleBadge.textContent = roleNames[state.role];
     
@@ -160,7 +170,8 @@ function renderLogin() {
                 <button class="btn btn-primary" onclick="login('produccion')">🏭 Producción</button>
                 <button class="btn btn-primary" onclick="login('calidad')">✅ Calidad</button>
                 <button class="btn btn-primary" onclick="login('logistica')">📦 Logística</button>
-                <button class="btn btn-warning" onclick="login('almacen')" style="color: white;">📥 Almacén (Recepción)</button>
+                <button class="btn btn-primary" onclick="login('almacen')" style="color: white;">📥 Almacén (Recepción)</button>
+                <button class="btn btn-primary" onclick="login('mantenimiento')">🛠️ Mantenimiento</button>
                 <button class="btn btn-success" onclick="login('gerencia')">📊 Gerencia (Dashboard)</button>
             </div>
         </div>
@@ -173,6 +184,8 @@ window.login = function(role) {
         setState({ view: 'receive', role });
     } else if (role === 'gerencia') {
         setState({ view: 'dashboard', role });
+    } else if (role === 'mantenimiento') {
+        setState({ view: 'maintenance', role });
     } else {
         setState({ view: 'scan', role });
     }
@@ -197,7 +210,7 @@ function renderScan() {
                 <input type="text" id="manualCode" class="input-text" placeholder="Ej: LOTE-101">
             </div>
             <button class="btn btn-outline" onclick="manualScan()">Buscar Manualmente</button>
-            <button class="btn btn-outline" onclick="setState({view: 'login'})" style="margin-top: 15px; border-color: transparent; text-decoration: underline;">Volver al Menú Principal</button>
+            <button class="btn btn-outline" onclick="setState({view: 'login'})" style="margin-top: 15px; border-color: transparent; text-decoration: underline;">VOLVER AL MENÚ</button>
         </div>
     `;
     return div;
@@ -318,7 +331,7 @@ function renderBatch() {
                 ${actionsHtml}
             </div>
             
-            <button class="btn btn-outline" onclick="setState({view: 'scan', currentBatchId: null})" style="margin-top: 20px; padding: 12px;">Volver</button>
+            <button class="btn btn-outline" onclick="setState({view: 'scan', currentBatchId: null})" style="margin-top: 20px; padding: 12px;">VOLVER</button>
         </div>
     `;
     return div;
@@ -347,7 +360,7 @@ function renderReceive() {
             </div>
             
             <button class="btn btn-success" onclick="actionReceive()">📥 Confirmar Ingreso de Stock</button>
-            <button class="btn btn-outline" onclick="setState({view: 'login'})" style="margin-top: 15px;">Salir</button>
+            <button class="btn btn-outline" onclick="setState({view: 'login'})" style="margin-top: 15px;">VOLVER AL MENÚ</button>
         </div>
     `;
     return div;
@@ -410,7 +423,7 @@ function renderDashboard() {
     div.innerHTML = `
         <h2 style="margin-bottom: 15px;">Control de Stock en Vivo</h2>
         ${inventoryHtml}
-        <button class="btn btn-outline" onclick="setState({view: 'login'})" style="margin-top: 15px;">Salir</button>
+        <button class="btn btn-outline" onclick="setState({view: 'login'})" style="margin-top: 15px;">VOLVER AL MENÚ</button>
     `;
     return div;
 }
@@ -496,6 +509,57 @@ window.actionDispatch = function() {
     
     updateBatch(state.currentBatchId, { estado_despacho: 'despachado' });
     render();
+}
+
+function renderMaintenance() {
+    const db = getDB();
+    const div = document.createElement('div');
+    div.className = 'view';
+    
+    let machinesHtml = '';
+    Object.values(db.machines).forEach(m => {
+        const statusClass = m.estado === 'operativo' ? 'status-ok' : 'status-pending';
+        machinesHtml += `
+            <div class="card" style="margin-bottom: 15px;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <h3 style="margin: 0; font-size: 1.1rem;">${m.nombre}</h3>
+                        <p style="color: var(--text-muted); font-size: 0.8rem; margin: 5px 0 0 0;">ID: ${m.id} | Última Rev: ${m.ultima_revision}</p>
+                    </div>
+                    <span class="status-pill ${statusClass}">${m.estado}</span>
+                </div>
+                <div style="margin-top: 15px; display: flex; gap: 10px;">
+                    <button class="btn btn-outline" style="padding: 8px; font-size: 0.8rem;" onclick="toggleMachine('${m.id}')">
+                        ${m.estado === 'operativo' ? '🔧 Marcar Mantenimiento' : '✅ Marcar Operativo'}
+                    </button>
+                </div>
+            </div>
+        `;
+    });
+
+    div.innerHTML = `
+        <div class="card">
+            <h2 class="card-title">Estado de Maquinaria</h2>
+            <p class="card-text">Control de equipos críticos de la planta de matafuegos.</p>
+        </div>
+        
+        <div style="margin-top: 10px;">
+            ${machinesHtml}
+        </div>
+
+        <button class="btn btn-outline" onclick="setState({view: 'login'})" style="margin-top: auto;">VOLVER AL MENÚ</button>
+    `;
+    return div;
+}
+
+window.toggleMachine = function(id) {
+    const db = getDB();
+    if (db.machines[id]) {
+        db.machines[id].estado = db.machines[id].estado === 'operativo' ? 'mantenimiento' : 'operativo';
+        db.machines[id].ultima_revision = new Date().toISOString().split('T')[0];
+        saveDB(db);
+        render();
+    }
 }
 
 // Inicializar DB
